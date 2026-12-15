@@ -208,6 +208,8 @@ static std::vector<ScanEntry> s_scan_entries;
 static SemaphoreHandle_t s_scan_lock = nullptr;
 static volatile bool s_scan_complete = false;
 static volatile bool s_scan_running = false;
+static uint32_t s_scan_started_ms = 0;  // millis() when the current scan was requested
+static const uint32_t SCAN_TIMEOUT_MS = 30000;  // give up waiting for the complete callback
 
 // --- Byte Counters (for kbps sensors) ---
 // TX: netif->linkoutput is wrapped (halow_linkoutput_hook) once the link is up.
@@ -471,6 +473,20 @@ void HalowComponent::loop() {
   if (!this->setup_complete_)
     return;
 
+  // Scan completion is handled in every state, so a scan started while the link is
+  // down still publishes its results.
+  if (s_scan_running) {
+    if (s_scan_complete) {
+      s_scan_running = false;
+      s_scan_complete = false;
+      this->publish_scan_results_();
+    } else if (millis() - s_scan_started_ms > SCAN_TIMEOUT_MS) {
+      s_scan_running = false;
+      ESP_LOGW(TAG, "Scan timed out after %lus without a complete callback",
+               (unsigned long) (SCAN_TIMEOUT_MS / 1000));
+    }
+  }
+
   switch (this->state_) {
     case HalowState::CONNECTING: {
       // Require STA connected AND valid IP before transitioning.
@@ -552,12 +568,6 @@ void HalowComponent::loop() {
         if (now - this->last_sensor_update_ > SENSOR_UPDATE_INTERVAL_MS) {
           this->update_sensors_();
           this->last_sensor_update_ = now;
-        }
-        // Check for scan completion
-        if (s_scan_complete && s_scan_running) {
-          s_scan_running = false;
-          s_scan_complete = false;
-          this->publish_scan_results_();
         }
       }
       break;
@@ -926,8 +936,11 @@ void HalowComponent::request_channel_scan() {
     ESP_LOGW(TAG, "Scan already in progress");
     return;
   }
-  if (this->state_ != HalowState::CONNECTED) {
-    ESP_LOGW(TAG, "Cannot scan — not connected");
+  // The radio only has to be started, not associated: a scan is how you find out what
+  // is on the air when the configured network is out of range. The SDK may reject a
+  // scan that arrives at a bad moment and reports it through the complete callback.
+  if (!this->setup_complete_ || this->state_ == HalowState::STOPPED) {
+    ESP_LOGW(TAG, "Cannot scan — radio not started");
     return;
   }
   if (s_scan_lock == nullptr) {
@@ -940,6 +953,7 @@ void HalowComponent::request_channel_scan() {
   xSemaphoreGive(s_scan_lock);
   s_scan_complete = false;
   s_scan_running = true;
+  s_scan_started_ms = millis();
 
   struct mmwlan_scan_req scan_req = MMWLAN_SCAN_REQ_INIT;
   scan_req.scan_rx_cb = halow_scan_rx_cb;

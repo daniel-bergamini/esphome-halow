@@ -394,3 +394,11 @@ crypto_mbedtls_mm.c:1651: implicit declaration of function 'mbedtls_ecp_muladd'
 **Fix.** `add_idf_sdkconfig_option("CONFIG_MBEDTLS_ECP_C", True)` next to the existing CMAC/NIST_KW options. Explicit options should override ESPHome's default.
 
 **Verified (2026-12-14):** `hc33-halow-test` (halow only, no camera, `esp32-s3-devkitc-1`, 16 MB flash, octal PSRAM) compiles and links in the Home Assistant ESPHome app on ESPHome 2026.11.3 / ESP-IDF 5.5.6. Image 1,093,356 bytes (13.5% of flash, 25.8% RAM). Not verified: any runtime behaviour on the HC33 (boot, MM6108 firmware load, SAE join), the HC33 pin map, the BCF choice (default `bcf_mf16858.mbin` is for the Seeed module), the combined camera + HaLow build, or the older ESPHome 2026.9.1.
+
+## 23. Channel scan only worked when connected (experiment branch)
+
+**Problem.**  refused to run unless the state was , so a device whose configured network was out of range, or not yet found, had no way to report what was on the air. The completion check also lived only in the  branch of .
+
+**Change.** A scan is allowed once  has started the radio ( or ). The completion check moved above the state switch so results are published in any state. A 30 s timeout clears  if the complete callback never arrives. The SDK header () says a scan request may be rejected, in which case the complete callback fires immediately with an error status, and that the transceiver is powered up first if it is not already.
+
+**Verified:** nothing yet; not compiled or run. Not verified: scanning while a connect attempt is in progress, scanning while the reconnect timer calls  (possible interaction), the content of results for a mesh network, or the behaviour on hardware.
