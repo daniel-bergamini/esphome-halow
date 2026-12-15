@@ -33,7 +33,10 @@ _LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ["esp32"]
 AUTO_LOAD = ["network", "sensor", "text_sensor", "button"]
-CONFLICTS_WITH = ["wifi"]
+# EXPERIMENT BRANCH ONLY (hc33-wifi-experiment): the wifi: conflict is lifted so a bench
+# build can keep a 2.4 GHz network log while HaLow is being brought up. Untested; do not
+# merge. On main this is ["wifi"].
+CONFLICTS_WITH = []
 
 CONF_COUNTRY_CODE = "country_code"
 CONF_SECURITY = "security"
