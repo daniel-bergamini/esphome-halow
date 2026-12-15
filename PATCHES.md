@@ -397,8 +397,8 @@ crypto_mbedtls_mm.c:1651: implicit declaration of function 'mbedtls_ecp_muladd'
 
 ## 23. Channel scan only worked when connected (experiment branch)
 
-**Problem.**  refused to run unless the state was , so a device whose configured network was out of range, or not yet found, had no way to report what was on the air. The completion check also lived only in the  branch of .
+**Problem.** `request_channel_scan()` refused to run unless the state was `CONNECTED`, so a device whose configured network was out of range, or not yet found, had no way to report what was on the air. The completion check also lived only in the `CONNECTED` branch of `loop()`.
 
-**Change.** A scan is allowed once  has started the radio ( or ). The completion check moved above the state switch so results are published in any state. A 30 s timeout clears  if the complete callback never arrives. The SDK header () says a scan request may be rejected, in which case the complete callback fires immediately with an error status, and that the transceiver is powered up first if it is not already.
+**Change.** A scan is allowed once `setup()` has started the radio (`CONNECTING` or `CONNECTED`). The completion check moved above the state switch so results are published in any state. A 30 s timeout clears `s_scan_running` if the complete callback never arrives. The SDK header (`mmwlan.h`) says a scan request may be rejected, in which case the complete callback fires immediately with an error status, and that the transceiver is powered up first if it is not already.
 
-**Verified:** nothing yet; not compiled or run. Not verified: scanning while a connect attempt is in progress, scanning while the reconnect timer calls  (possible interaction), the content of results for a mesh network, or the behaviour on hardware.
+**Verified:** nothing yet; not compiled or run. Not verified: scanning while a connect attempt is in progress, scanning while the reconnect timer calls `sta_disable/enable` (possible interaction), the content of results for a mesh network, or the behaviour on hardware.
