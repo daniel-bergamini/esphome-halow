@@ -21,6 +21,8 @@ from esphome.const import (
     UNIT_DECIBEL_MILLIWATT,
 )
 from esphome.core import coroutine_with_priority, CORE, EsphomeError
+
+from .mmnetif_patch import patch_mmnetif
 from esphome.components.esp32 import (
     VARIANT_ESP32S3,
     add_extra_build_file,
@@ -651,6 +653,17 @@ def _git(*args, cwd=None):
 
 
 def _ensure_sdk(sdk_path, warn_on_other_version=True):
+    """Download the pinned MM-IoT-SDK if needed, patch it, return its framework path."""
+    framework_path = _ensure_sdk_checkout(sdk_path, warn_on_other_version)
+    try:
+        if patch_mmnetif(framework_path):
+            _LOGGER.info("Patched MM-IoT-SDK mmnetif.c (PATCHES.md item 24)")
+    except ValueError as err:
+        raise EsphomeError(str(err)) from err
+    return framework_path
+
+
+def _ensure_sdk_checkout(sdk_path, warn_on_other_version=True):
     """Download the pinned MM-IoT-SDK if needed and return its framework path."""
     framework_path = os.path.join(sdk_path, "framework")
     if not os.path.isdir(framework_path):

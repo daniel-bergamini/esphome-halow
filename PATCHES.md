@@ -394,3 +394,23 @@ crypto_mbedtls_mm.c:1651: implicit declaration of function 'mbedtls_ecp_muladd'
 **Fix.** `add_idf_sdkconfig_option("CONFIG_MBEDTLS_ECP_C", True)` next to the existing CMAC/NIST_KW options. Explicit options should override ESPHome's default.
 
 **Verified (2026-12-14):** `hc33-halow-test` (halow only, no camera, `esp32-s3-devkitc-1`, 16 MB flash, octal PSRAM) compiles and links in the Home Assistant ESPHome app on ESPHome 2026.11.3 / ESP-IDF 5.5.6. Image 1,093,356 bytes (13.5% of flash, 25.8% RAM). Not verified: any runtime behaviour on the HC33 (boot, MM6108 firmware load, SAE join), the HC33 pin map, the BCF choice (default `bcf_mf16858.mbin` is for the Seeed module), the combined camera + HaLow build, or the older ESPHome 2026.9.1.
+
+## 23. Channel scan only worked when connected (experiment branch)
+
+**Problem.** `request_channel_scan()` refused to run unless the state was `CONNECTED`, so a device whose configured network was out of range, or not yet found, had no way to report what was on the air. The completion check also lived only in the `CONNECTED` branch of `loop()`.
+
+**Change.** A scan is allowed once `setup()` has started the radio (`CONNECTING` or `CONNECTED`). The completion check moved above the state switch so results are published in any state. A 30 s timeout clears `s_scan_running` if the complete callback never arrives. The SDK header (`mmwlan.h`) says a scan request may be rejected, in which case the complete callback fires immediately with an error status, and that the transceiver is powered up first if it is not already.
+
+**Verified:** nothing yet; not compiled or run. Not verified: scanning while a connect attempt is in progress, scanning while the reconnect timer calls `sta_disable/enable` (possible interaction), the content of results for a mesh network, or the behaviour on hardware.
+
+## 24. Crash when DHCP binds: ESP-IDF and Morse both use `netif->state`
+
+**Symptom.** Associated and got a DHCP lease, then rebooted with `LoadProhibited`, `EXCVADDR 0x00000C00`. The decoded backtrace ends in `esp_netif_internal_dhcpc_cb` (`esp_netif_lwip.c:1467`) via `netif_set_addr` <- `dhcp_bind` <- `acd_dhcp_check_timeout_cb`, on the tcpip thread. Seen on ESPHome 2026.11.3, ESP-IDF 5.5.6, MM-IoT-SDK `96d9bf4`.
+
+**Cause.** ESP-IDF's `lwip_get_esp_netif()` returns `netif->state` when `LWIP_ESP_NETIF_DATA` is 0 (`lwipopts.h`: it is 1 only with `CONFIG_ESP_NETIF_BRIDGE_EN` or `CONFIG_LWIP_PPP_SUPPORT`; the generated sdkconfig had `LWIP_NUM_NETIF_CLIENT_DATA=0`). Morse's `mmnetif_init()` sets `netif->state` to its own calloc'd `struct netif_state` (`mmnetif.c:265`). ESP-IDF registers a netif callback for every interface, so on the DHCP bind it treated Morse's struct as an `esp_netif` and followed garbage pointers. `esp_netif_internal_dhcpc_cb`, `lwip_get_esp_netif` and `lwipopts.h` are identical in ESP-IDF 5.5.5 and 5.5.6, so this is not a 5.5.6 regression; it looks like a latent bug that read harmless memory before. That last part is an inference.
+
+**First attempt, failed.** `CONFIG_ESP_NETIF_BRIDGE_EN=y` (makes ESP-IDF use a client-data slot). It does not build: it compiles `esp_netif_br_glue.c`, which includes `esp_eth_driver.h`, and ESPHome leaves the Ethernet driver out of non-Ethernet builds. Removed. (`CONFIG_LWIP_PPP_SUPPORT` is the other switch; not tried.)
+
+**Fix.** `mmnetif_patch.py` patches the SDK's `src/mmipal/lwip/mmnetif.c` when the SDK is prepared: Morse's state struct becomes a file-static (`mmnetif_init` refuses a second call, so there is only one) and `netif->state` stays `NULL`, which ESP-IDF's callback treats as "not an esp_netif" and returns early. The patch is idempotent and raises if the expected code is not found exactly once (a different SDK version), like the ESPHome network patch. `tools/test_mmnetif_patch.py` checks it against an SDK checkout.
+
+**Verified:** the patch applies to the real file at the pinned commit `96d9bf4`, is idempotent, raises on a mismatch, and the diff is minimal (`tools/test_mmnetif_patch.py`, Python 3.14). Not verified: that the firmware builds, that the crash is gone on hardware, or whether any other code reads `netif->state` of this interface.
