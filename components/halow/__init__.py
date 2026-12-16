@@ -21,6 +21,8 @@ from esphome.const import (
     UNIT_DECIBEL_MILLIWATT,
 )
 from esphome.core import coroutine_with_priority, CORE, EsphomeError
+
+from .mmnetif_patch import patch_mmnetif
 from esphome.components.esp32 import (
     VARIANT_ESP32S3,
     add_extra_build_file,
@@ -616,15 +618,6 @@ async def to_code(config):
     # and the SDK's crypto_mbedtls_mm.c fails to compile.
     add_idf_sdkconfig_option("CONFIG_MBEDTLS_ECP_C", True)
 
-    # Kconfig: keep ESP-IDF's esp_netif pointer out of netif->state. By default ESP-IDF
-    # stores it there (lwipopts.h LWIP_ESP_NETIF_DATA is 0), but Morse's mmnetif stores
-    # its own struct netif_state there too (mmnetif.c: netif->state = state). When DHCP
-    # binds, ESP-IDF's netif callback reads Morse's struct as an esp_netif and crashes
-    # (LoadProhibited in esp_netif_internal_dhcpc_cb). The bridge option makes ESP-IDF
-    # use a separate client-data slot instead (LWIP_ESP_NETIF_DATA is 1); it also
-    # compiles in the lwIP bridge code, which we do not use.
-    add_idf_sdkconfig_option("CONFIG_ESP_NETIF_BRIDGE_EN", True)
-
     # Kconfig: LWIP settings for mmipal
     add_idf_sdkconfig_option("CONFIG_LWIP_NETIF_STATUS_CALLBACK", True)
     add_idf_sdkconfig_option("CONFIG_LWIP_STATS", True)  # Needed for TX/RX packet counters
@@ -663,6 +656,17 @@ def _git(*args, cwd=None):
 
 
 def _ensure_sdk(sdk_path, warn_on_other_version=True):
+    """Download the pinned MM-IoT-SDK if needed, patch it, return its framework path."""
+    framework_path = _ensure_sdk_checkout(sdk_path, warn_on_other_version)
+    try:
+        if patch_mmnetif(framework_path):
+            _LOGGER.info("Patched MM-IoT-SDK mmnetif.c (PATCHES.md item 24)")
+    except ValueError as err:
+        raise EsphomeError(str(err)) from err
+    return framework_path
+
+
+def _ensure_sdk_checkout(sdk_path, warn_on_other_version=True):
     """Download the pinned MM-IoT-SDK if needed and return its framework path."""
     framework_path = os.path.join(sdk_path, "framework")
     if not os.path.isdir(framework_path):
