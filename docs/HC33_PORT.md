@@ -70,7 +70,7 @@ The SDK folder is wiped when it is re-downloaded (this happened on the ESPHome 2
 update), so a hand-copied file does not last. `components/halow/bcf_fetch.py` now provides
 `bcf_mf08551.mbin` at build time (PATCHES.md item 25): from the SDK folder if present, else
 from `<config>/bcf/bcf_mf08551.mbin` (survives SDK re-downloads and is in HA backups), else
-downloaded from a pinned Heltec commit and SHA-256 verified. The snippet above remains the
+downloaded from a pinned Heltec commit (the maintainer's fork first) and SHA-256 verified. The snippet above remains the
 manual fallback. The file is deliberately not committed to this repo (see the licence note in
 `bcf_fetch.py`). Not verified in a real ESPHome build yet.
 

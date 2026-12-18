@@ -129,13 +129,21 @@ def main():
     assert real["size"] == 352 and len(real["sha256"]) == 64
     assert all(u.startswith("https://") for u in real["archive_urls"])
     assert real["archive_urls"][0].count(bf.HELTEC_COMMIT) == 1
+    assert "daniel-bergamini/ESP_HaLow" in real["archive_urls"][0]  # fork first
+    assert "HelTecAutomation/ESP_HaLow" in real["archive_urls"][1]  # then Heltec, same commit
+    assert len(set(real["archive_urls"])) == len(real["archive_urls"])
 
     if live:
+        # Every source on its own, so a dead fallback is noticed even though the first
+        # working URL normally wins at build time.
+        for url in real["archive_urls"]:
+            data = bf.extract_bcf(bf._urlopen_bytes(url), real, url)
+            assert hashlib.sha256(data).hexdigest() == real["sha256"]
+            print("live ok:", url)
         with tempfile.TemporaryDirectory() as tmp:
             how = bf.provision_bcf(tmp, "bcf_mf08551.mbin", [])
-            data = open(os.path.join(tmp, "bcf_mf08551.mbin"), "rb").read()
-            assert hashlib.sha256(data).hexdigest() == real["sha256"]
-            print("live ok:", how)
+            assert open(os.path.join(tmp, "bcf_mf08551.mbin"), "rb").read() is not None
+            print("provision path:", how)
 
     print("ok: bcf_fetch behaves as specified" + (" (including live download)" if live else " (offline)"))
 

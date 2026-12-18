@@ -28,6 +28,8 @@ import urllib.request
 # when this was written; message "update to 2.10.4").
 HELTEC_COMMIT = "8ff917891fdcadb4ac6cf07448931363ea0ff69a"
 _HELTEC_RAW = "https://raw.githubusercontent.com/HelTecAutomation/ESP_HaLow/"
+# The maintainer's unmodified fork of the same repo; the pinned commit exists there too.
+_FORK_RAW = "https://raw.githubusercontent.com/daniel-bergamini/ESP_HaLow/"
 
 KNOWN_BCFS = {
     "bcf_mf08551.mbin": {
@@ -35,9 +37,12 @@ KNOWN_BCFS = {
         "sha256": "dd44f6b976d88ef6a83f657dec5f0cc282a23d1cb45096c72ac74354e10dac22",
         # Unique byte pattern that starts the BCF inside the archive member.
         "marker": b"\x00\x80\x04\x00MMBC",
-        # Pinned commit first (immutable unless Heltec rewrites history), then main in
-        # case the pinned path is gone. Both are hash-checked, so order is only about luck.
+        # 1. An unmodified fork of Heltec's repo (keeps the file if Heltec deletes theirs),
+        # 2. Heltec's own repo at the same pinned commit, 3. Heltec's main in case the pinned
+        # path is gone. Every source is size- and hash-checked, so the order only affects
+        # which one answers first, never what is accepted.
         "archive_urls": [
+            _FORK_RAW + HELTEC_COMMIT + "/tools/bcf/libbcf_mf08551.a",
             _HELTEC_RAW + HELTEC_COMMIT + "/tools/bcf/libbcf_mf08551.a",
             _HELTEC_RAW + "main/tools/bcf/libbcf_mf08551.a",
         ],
