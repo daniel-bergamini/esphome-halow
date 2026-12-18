@@ -414,3 +414,25 @@ crypto_mbedtls_mm.c:1651: implicit declaration of function 'mbedtls_ecp_muladd'
 **Fix.** `mmnetif_patch.py` patches the SDK's `src/mmipal/lwip/mmnetif.c` when the SDK is prepared: Morse's state struct becomes a file-static (`mmnetif_init` refuses a second call, so there is only one) and `netif->state` stays `NULL`, which ESP-IDF's callback treats as "not an esp_netif" and returns early. The patch is idempotent and raises if the expected code is not found exactly once (a different SDK version), like the ESPHome network patch. `tools/test_mmnetif_patch.py` checks it against an SDK checkout.
 
 **Verified:** the patch applies to the real file at the pinned commit `96d9bf4`, is idempotent, raises on a mismatch, and the diff is minimal (`tools/test_mmnetif_patch.py`, Python 3.14). Not verified: that the firmware builds, that the crash is gone on hardware, or whether any other code reads `netif->state` of this interface.
+
+## 25. BCF not in the SDK: fetch and verify at build time (HC33)
+
+**Problem.** The Heltec HT-HC33 needs `bcf_mf08551.mbin`, which Morse's pinned SDK does not ship. It
+was copied into the SDK's `bcfs` folder by hand, and the next ESPHome update re-downloaded the SDK
+and deleted it: `BCF file 'bcf_mf08551.mbin' not found in the MM-IoT-SDK`.
+
+**Fix.** `components/halow/bcf_fetch.py`, called from `__init__.py` before the existing BCF check.
+Order: (1) file already in the SDK `bcfs` folder; (2) `<config dir>/bcf/<name>` (a copy the user keeps,
+verified when the name is known, copied with a log warning when it is not); (3) for known names only,
+download Heltec's `libbcf_mf08551.a` from a pinned `HelTecAutomation/ESP_HaLow` commit (then `main` as a
+second source), cut the BCF out at a unique marker, and require the full SHA-256 and size. A corrupt
+local copy is an error, not a silent fall-through. The file is not committed here because Morse's
+Binary Distribution License only permits redistributing the Software "complete, unmodified, and as
+provided by Morse Micro" and a slice cut from a Heltec library is not clearly that.
+
+**Verified:** `tools/test_bcf_fetch.py` (offline cases with a synthetic BCF: path tricks, marker count,
+hash mismatch, fallback between URLs, no overwrite, local vs network order, corrupt local copy, non-HTTPS)
+and `--live`, which downloaded the real archive at the pinned commit and matched SHA-256
+`dd44f6b976d88ef6...`. **Not verified:** a real ESPHome build using it; behaviour inside the Home
+Assistant container (proxy, DNS, offline); that this BCF is correct for a V1.0 unit; the Heltec commit
+staying available.

@@ -22,6 +22,7 @@ from esphome.const import (
 )
 from esphome.core import coroutine_with_priority, CORE, EsphomeError
 
+from .bcf_fetch import BcfError, provision_bcf
 from .mmnetif_patch import patch_mmnetif
 from esphome.components.esp32 import (
     VARIANT_ESP32S3,
@@ -577,11 +578,20 @@ async def to_code(config):
     if "MM_BCF_FILE" in kconfig_content:
         # Upstream SDK: string-based BCF/FW config
         bcf_dir = os.path.join(framework_path, "morsefirmware", "mm6108", "bcfs")
+        # BCFs the SDK does not ship (e.g. Heltec's bcf_mf08551.mbin) are fetched and
+        # verified here, or taken from <config>/bcf/. PATCHES.md item 25.
+        local_bcf_dirs = [os.path.join(str(CORE.config_dir), "bcf")]
+        try:
+            bcf_source = provision_bcf(bcf_dir, config[CONF_BCF_FILE], local_bcf_dirs)
+        except BcfError as err:
+            raise EsphomeError(f"BCF file '{config[CONF_BCF_FILE]}': {err}") from err
+        if bcf_source not in (None, "sdk"):
+            _LOGGER.info("halow: BCF %s: %s", config[CONF_BCF_FILE], bcf_source)
         if not os.path.isfile(os.path.join(bcf_dir, config[CONF_BCF_FILE])):
             available = sorted(os.listdir(bcf_dir)) if os.path.isdir(bcf_dir) else []
             raise EsphomeError(
-                f"BCF file '{config[CONF_BCF_FILE]}' not found in the MM-IoT-SDK. "
-                f"Available: {', '.join(available)}"
+                f"BCF file '{config[CONF_BCF_FILE]}' not found in the MM-IoT-SDK or in "
+                f"{local_bcf_dirs[0]}. Available in the SDK: {', '.join(available)}"
             )
         add_idf_sdkconfig_option("CONFIG_MM_BCF_FILE", config[CONF_BCF_FILE])
         add_idf_sdkconfig_option("CONFIG_MM_FW_FILE", "mm6108.mbin")
