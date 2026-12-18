@@ -48,7 +48,7 @@ a few minutes; reaching the device from Home Assistant over HaLow; throughput; w
 `bcf_mf08551` is the right file for a V1.0 unit (Heltec's `boards.txt` maps `HT-HC33` to it
 and `HT-HC33-V2` to `bcf_HC01_V2_L`); TX power and regulatory compliance with that BCF.
 
-### Using Heltec's BCF (manual, not durable)
+### Heltec's BCF (fetched at build time since 2026-12-17)
 
 `bcf_mf08551` is not in Morse's SDK. Heltec ships it inside `tools/bcf/libbcf_mf08551.a` in
 `HelTecAutomation/ESP_HaLow` (their repo lists `LicenseRef-MorseMicroBDL`; read it before
@@ -66,7 +66,13 @@ if i < 0 or len(b) != 352 or not hashlib.sha256(b).hexdigest().startswith("dd44f
 open("bcf_mf08551.mbin", "wb").write(b)
 ```
 
-The SDK folder is wiped when it is re-downloaded, so this has to be redone then.
+The SDK folder is wiped when it is re-downloaded (this happened on the ESPHome 2026.12.1
+update), so a hand-copied file does not last. `components/halow/bcf_fetch.py` now provides
+`bcf_mf08551.mbin` at build time (PATCHES.md item 25): from the SDK folder if present, else
+from `<config>/bcf/bcf_mf08551.mbin` (survives SDK re-downloads and is in HA backups), else
+downloaded from a pinned Heltec commit and SHA-256 verified. The snippet above remains the
+manual fallback. The file is deliberately not committed to this repo (see the licence note in
+`bcf_fetch.py`). Not verified in a real ESPHome build yet.
 
 ## Immediate blocker: SDK compile error (resolved, see Status)
 
