@@ -424,8 +424,9 @@ and deleted it: `BCF file 'bcf_mf08551.mbin' not found in the MM-IoT-SDK`.
 **Fix.** `components/halow/bcf_fetch.py`, called from `__init__.py` before the existing BCF check.
 Order: (1) file already in the SDK `bcfs` folder; (2) `<config dir>/bcf/<name>` (a copy the user keeps,
 verified when the name is known, copied with a log warning when it is not); (3) for known names only,
-download Heltec's `libbcf_mf08551.a` from a pinned `HelTecAutomation/ESP_HaLow` commit (then `main` as a
-second source), cut the BCF out at a unique marker, and require the full SHA-256 and size. A corrupt
+download Heltec's `libbcf_mf08551.a` from a pinned `HelTecAutomation/ESP_HaLow` commit, trying the
+maintainer's unmodified fork (`daniel-bergamini/ESP_HaLow`) first, then Heltec's repo at the same commit, then
+Heltec's `main`, cut the BCF out at a unique marker, and require the full SHA-256 and size. A corrupt
 local copy is an error, not a silent fall-through. The file is not committed here because Morse's
 Binary Distribution License only permits redistributing the Software "complete, unmodified, and as
 provided by Morse Micro" and a slice cut from a Heltec library is not clearly that.
