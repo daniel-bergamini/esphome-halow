@@ -437,3 +437,25 @@ and `--live`, which downloaded the real archive at the pinned commit and matched
 `dd44f6b976d88ef6...`. **Not verified:** a real ESPHome build using it; behaviour inside the Home
 Assistant container (proxy, DNS, offline); that this BCF is correct for a V1.0 unit; the Heltec commit
 staying available.
+
+## 26. ESPHome 2026.12 defaults to ESP-IDF 6.1, which the Morse SDK cannot build on
+
+**Symptom.** After the ESPHome 2026.11.3 to 2026.12.1 update, a build that had worked failed in
+`mm_shims/crypto_mbedtls_mm.c:14`: `fatal error: mbedtls/aes.h: No such file or directory`. The
+toolchain in the log changed to `esp-15.2.0_20251204` (the earlier IDF 5.5 builds used
+`esp-14.2.0_20251107`).
+
+**Cause.** ESPHome's own `esp32/__init__.py` (read from the GitHub tags) sets the default
+("recommended") ESP-IDF to 5.5.6 in 2026.11.3 and 6.1.1 in 2026.12.1. My understanding, not checked
+against the IDF 6 sources, is that IDF 6 uses mbedTLS 4, which has no public `mbedtls/aes.h`. Morse's
+registry component 2.11.2 also declares ESP-IDF `>=5.4.4,<6.0`. The 2026.12.1 table still lists 5.5.x
+versions, so pinning is allowed.
+
+**Fix.** Pin `esp32: framework: version: 5.5.6` in the YAML (done in the maintainer's HC33 YAMLs).
+`_require_idf_5()` in `__init__.py` raises an `EsphomeError` that says exactly that when the build
+uses ESP-IDF 6 or newer, instead of failing deep in the compile; any problem reading the version
+skips the check so it cannot break a working build.
+
+**Verified:** `py_compile` only. Not verified: that a 5.5.6-pinned build works on ESPHome 2026.12.1
+(not run), that `idf_version()` exists with this behaviour in 2026.12.1 (it is used by ESPHome's own
+code in both releases), and whether the 2.15.1 SDK or a newer component supports ESP-IDF 6.
