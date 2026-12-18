@@ -264,3 +264,10 @@ no flash image from before the first ESPHome install exists to compare.
   0x7B0000-0x7F0000 alone. That is the lead to try on a fresh unit.
 - Not verified: how Heltec's closed library decides the license is valid, and whether
   Heltec can reissue the data.
+
+## ESPHome 2026.12 needs a pinned ESP-IDF (2026-12-17)
+
+ESPHome 2026.12.1 defaults to ESP-IDF 6.1.1 (2026.11.3 used 5.5.6). Morse's SDK does not build on it
+(`mbedtls/aes.h` missing; PATCHES.md item 26). Every HC33 YAML needs
+`esp32: framework: version: 5.5.6` under `type: esp-idf`. The camera-only config does not use the
+Morse SDK and was not tested on IDF 6.

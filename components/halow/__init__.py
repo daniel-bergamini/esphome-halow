@@ -453,8 +453,34 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+def _require_idf_5():
+    """Fail early, with the fix, when the build uses ESP-IDF 6 or newer (PATCHES.md item 26).
+
+    ESP-IDF 6 ships mbedTLS 4, which has no public mbedtls/aes.h. Morse's SDK shim
+    (mm_shims/crypto_mbedtls_mm.c) includes it, so the build would otherwise die much later
+    with "fatal error: mbedtls/aes.h: No such file or directory". The check itself must never
+    break a build that would have worked, so any problem reading the version skips it.
+    """
+    try:
+        from esphome.components.esp32 import idf_version
+
+        version = idf_version()
+        too_new = version >= cv.Version(6, 0, 0)
+    except Exception as err:  # noqa: BLE001 - deliberately broad, see docstring
+        _LOGGER.debug("halow: could not read the ESP-IDF version (%s); check skipped", err)
+        return
+    if too_new:
+        raise EsphomeError(
+            f"halow: this build uses ESP-IDF {version}, but Morse's SDK needs ESP-IDF 5.5.x "
+            "(ESPHome 2026.12 defaults to ESP-IDF 6.1, whose mbedTLS 4 has no mbedtls/aes.h). "
+            "Add 'version: 5.5.6' under 'esp32: framework:' (with 'type: esp-idf') and build "
+            "again. See PATCHES.md item 26."
+        )
+
+
 @coroutine_with_priority(60.0)  # Same priority as WiFi/Ethernet
 async def to_code(config):
+    _require_idf_5()
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
 
