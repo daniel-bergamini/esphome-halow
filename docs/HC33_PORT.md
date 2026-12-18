@@ -234,3 +234,27 @@ Unverified, do not assume:
   `halow_password`.
 - The user runs ESPHome in the Home Assistant builder (container paths like `/data/cache`
   and `/root/.esphome`). Commands for diagnosing builds should be runnable there.
+
+## Warning: back up flash before the first ESPHome install (2026-12-17)
+
+Heltec's factory partition table for the HT-HC33 (`variants/HT-HC33/partitions.csv`
+in `HelTecAutomation/ESP_HaLow`) includes partitions that ESPHome's default
+layout does not know about: `fr` at 0x7B0000 (0x20000), `key_data` at 0x7D0000
+(0x2000, type 0x40) and `user_data` at 0x7D2000 (0x1E000, type 0x41).
+
+Observed on one unit: after flashing ESPHome builds, a flash read showed 0x7B0000-0x7CFFFF
+blank (0xFF) and 0x7D0000 onward holding an ESPHome application image
+(app descriptor strings for the ESPHome version, project name, and IDF version). Heltec's
+Arduino library, reflashed afterwards, then printed "Please provide a correct license!"
+in a loop and did nothing else. The most likely explanation is that the ESPHome install
+overwrote the factory data in `key_data`; this is an inference, not proven, because
+no flash image from before the first ESPHome install exists to compare.
+
+- Before the first ESPHome install on any HC33, read the whole flash and keep the file:
+  `esptool --chip esp32s3 --port <port> --baud 115200 read_flash 0 0x800000 hc33_full_backup.bin`
+  (use 115200; 460800 gave corrupt-data errors on the CP210x bridge). Do not commit or share the file.
+- Do not use "Erase All Flash" on this board.
+- Not verified: whether ESPHome can be given a custom partition table that leaves
+  0x7B0000-0x7F0000 alone. That is the lead to try on a fresh unit.
+- Not verified: how Heltec's closed library decides the license is valid, and whether
+  Heltec can reissue the data.
